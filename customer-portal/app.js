@@ -130,7 +130,7 @@ async function loadCatalog() {
       ? { 'Authorization': `Bearer ${state.token}`, 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } 
       : { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' };
 
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, { headers, cache: 'no-store' });
     if (!res.ok) {
       if (res.status === 401) {
         handleLogout();
@@ -729,7 +729,7 @@ async function verifyAndCompleteRazorpayPayment(razorpayResponse, items, notes) 
     if (modal) {
       modal.style.display = 'flex';
     } else {
-      showToast(`Order Placed Successfully! (Invoice #${data.invoiceNo})`);
+      showToast(`🎉 Order Placed Successfully! (Invoice #${data.invoiceNo})`);
     }
 
     setTimeout(() => {
@@ -879,6 +879,9 @@ async function confirmPaymentAndPlaceOrder() {
       closeCartDrawer();
       showToast(`Order Placed Successfully! (Invoice #${data.invoiceNo})`);
       
+      // Refresh catalog to sync updated stock
+      loadCatalog();
+      
       // Refresh past orders view if user navigates there
       setTimeout(() => {
         // Assuming there might be a function to refresh orders
@@ -938,6 +941,9 @@ async function submitWholesaleOrder() {
     state.cart = {};
     updateCartBadges();
     closeCartDrawer();
+
+    // Refresh catalog to sync updated stock
+    loadCatalog();
 
     // Show Success Modal
     document.getElementById('success-order-invoice-no').textContent = `Invoice #${data.invoiceNo}`;
@@ -1270,4 +1276,278 @@ async function handleReorder(orderId) {
   } catch (err) {
     alert('Reorder Notice: ' + err.message);
   }
+}
+
+// =======================================================
+// CASA AI ASSISTANT CHAT WIDGET (UI SKELETON + DRAG)
+// =======================================================
+
+let aiFabDragState = {
+  isDragging: false,
+  hasMoved: false,
+  startX: 0,
+  startY: 0,
+  origLeft: 0,
+  origTop: 0
+};
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initAiFabDrag);
+} else {
+  initAiFabDrag();
+}
+
+function initAiFabDrag() {
+  const fab = document.getElementById('ai-chat-fab');
+  if (!fab || fab.dataset.dragInit === '1') return;
+  fab.dataset.dragInit = '1';
+
+  fab.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const rect = fab.getBoundingClientRect();
+    aiFabDragState = {
+      isDragging: true,
+      hasMoved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top
+    };
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!aiFabDragState.isDragging) return;
+    const dx = e.clientX - aiFabDragState.startX;
+    const dy = e.clientY - aiFabDragState.startY;
+
+    if (!aiFabDragState.hasMoved && Math.hypot(dx, dy) < 6) return;
+    aiFabDragState.hasMoved = true;
+    fab.classList.add('dragging');
+
+    const pad = 12;
+    const maxLeft = window.innerWidth - fab.offsetWidth - pad;
+    const maxTop = window.innerHeight - fab.offsetHeight - pad;
+    const newLeft = Math.max(pad, Math.min(maxLeft, aiFabDragState.origLeft + dx));
+    const newTop = Math.max(pad, Math.min(maxTop, aiFabDragState.origTop + dy));
+
+    fab.style.left = `${newLeft}px`;
+    fab.style.top = `${newTop}px`;
+    fab.style.right = 'auto';
+    fab.style.bottom = 'auto';
+
+    const win = document.getElementById('ai-chat-window');
+    if (win && win.classList.contains('open')) {
+      positionAiChatWindow();
+    }
+  });
+
+  const endDrag = () => {
+    if (!aiFabDragState.isDragging) return;
+    aiFabDragState.isDragging = false;
+    fab.classList.remove('dragging');
+  };
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  window.addEventListener('resize', () => {
+    if (fab.style.left && fab.style.top) {
+      const pad = 12;
+      const maxLeft = window.innerWidth - fab.offsetWidth - pad;
+      const maxTop = window.innerHeight - fab.offsetHeight - pad;
+      fab.style.left = `${Math.max(pad, Math.min(maxLeft, parseFloat(fab.style.left)))}px`;
+      fab.style.top = `${Math.max(pad, Math.min(maxTop, parseFloat(fab.style.top)))}px`;
+    }
+    const win = document.getElementById('ai-chat-window');
+    if (win && win.classList.contains('open')) {
+      positionAiChatWindow();
+    }
+  });
+}
+
+function positionAiChatWindow() {
+  const fab = document.getElementById('ai-chat-fab');
+  const win = document.getElementById('ai-chat-window');
+  if (!fab || !win) return;
+
+  const pad = 12;
+  const gap = 12;
+  const fabRect = fab.getBoundingClientRect();
+  const winWidth = Math.min(370, window.innerWidth - pad * 2);
+  const defaultHeight = Math.min(500, window.innerHeight - pad * 2);
+
+  win.style.maxHeight = '';
+
+  const clampX = (x) => Math.max(pad, Math.min(window.innerWidth - winWidth - pad, x));
+  const clampY = (y, h) => Math.max(pad, Math.min(window.innerHeight - h - pad, y));
+
+  let left;
+  let top;
+
+  if (fabRect.top - gap - defaultHeight >= pad) {
+    // Open above FAB
+    top = fabRect.top - gap - defaultHeight;
+    left = clampX(fabRect.right - winWidth);
+  } else if (fabRect.bottom + gap + defaultHeight <= window.innerHeight - pad) {
+    // Open below FAB
+    top = fabRect.bottom + gap;
+    left = clampX(fabRect.right - winWidth);
+  } else if (fabRect.right + gap + winWidth <= window.innerWidth - pad) {
+    // Middle vertically: open to the right of FAB
+    left = fabRect.right + gap;
+    top = clampY(fabRect.top + fabRect.height / 2 - defaultHeight / 2, defaultHeight);
+  } else if (fabRect.left - gap - winWidth >= pad) {
+    // Middle vertically: open to the left of FAB
+    left = fabRect.left - gap - winWidth;
+    top = clampY(fabRect.top + fabRect.height / 2 - defaultHeight / 2, defaultHeight);
+  } else {
+    // Narrow screen fallback: fit into whichever vertical side has more space
+    const spaceAbove = fabRect.top - pad - gap;
+    const spaceBelow = window.innerHeight - fabRect.bottom - pad - gap;
+    left = clampX(fabRect.right - winWidth);
+    if (spaceAbove >= spaceBelow) {
+      const h = Math.max(220, spaceAbove);
+      win.style.maxHeight = `${h}px`;
+      top = Math.max(pad, fabRect.top - gap - h);
+    } else {
+      const h = Math.max(220, spaceBelow);
+      win.style.maxHeight = `${h}px`;
+      top = fabRect.bottom + gap;
+    }
+  }
+
+  win.style.left = `${left}px`;
+  win.style.top = `${top}px`;
+  win.style.right = 'auto';
+  win.style.bottom = 'auto';
+}
+
+function toggleAiChat() {
+  if (aiFabDragState.hasMoved) {
+    aiFabDragState.hasMoved = false;
+    return;
+  }
+  const win = document.getElementById('ai-chat-window');
+  if (!win) return;
+  const isOpen = win.classList.toggle('open');
+  win.setAttribute('aria-hidden', String(!isOpen));
+  if (isOpen) {
+    positionAiChatWindow();
+    const input = document.getElementById('ai-chat-input');
+    if (input) input.focus();
+  }
+}
+
+function appendAiMessage(text, sender) {
+  const container = document.getElementById('ai-chat-messages');
+  if (!container) return;
+  const div = document.createElement('div');
+  div.className = `ai-msg ${sender === 'user' ? 'ai-msg-user' : 'ai-msg-bot'}`;
+  div.textContent = text;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function clearAiChat() {
+  const container = document.getElementById('ai-chat-messages');
+  if (!container) return;
+  container.innerHTML = `
+    <div class="ai-msg ai-msg-bot">
+      Hi! I'm <strong>Casa AI</strong>. Ask me about wholesale products, set sizes, stock, or your orders.
+    </div>
+  `;
+}
+
+function sendQuickAiPrompt(promptText) {
+  const input = document.getElementById('ai-chat-input');
+  if (!input) return;
+  input.value = promptText;
+  handleAiChatSubmit(new Event('submit'));
+}
+
+async function handleAiChatSubmit(event) {
+  if (event) event.preventDefault();
+  const input = document.getElementById('ai-chat-input');
+  if (!input) return;
+
+  const message = input.value.trim();
+  if (!message) return;
+
+  appendAiMessage(message, 'user');
+  input.value = '';
+
+  // Temporary local UI preview reply until we connect .NET + Python Groq backend
+  appendAiMessage('UI is ready! Next step: connect this to our .NET + Python Groq backend.', 'bot');
+}
+
+function getAiSessionId() {
+  let sid = sessionStorage.getItem('casa_ai_session_id');
+  if (!sid) {
+    sid = 'sess_' + Math.random().toString(36).slice(2, 10);
+    sessionStorage.setItem('casa_ai_session_id', sid);
+  }
+  return sid;
+}
+
+async function handleAiChatSubmit(event) {
+  if (event) event.preventDefault();
+  const input = document.getElementById('ai-chat-input');
+  const sendBtn = document.getElementById('ai-chat-send-btn');
+  const container = document.getElementById('ai-chat-messages');
+  if (!input || !container) return;
+
+  const message = input.value.trim();
+  if (!message) return;
+
+  appendAiMessage(message, 'user');
+  input.value = '';
+  if (sendBtn) sendBtn.disabled = true;
+
+  // Show temporary typing indicator
+  const typingDiv = document.createElement('div');
+  typingDiv.className = 'ai-msg ai-msg-bot';
+  typingDiv.textContent = 'Thinking...';
+  container.appendChild(typingDiv);
+  container.scrollTop = container.scrollHeight;
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (state.token) {
+      headers['Authorization'] = `Bearer ${state.token}`;
+    }
+
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        message,
+        session_id: getAiSessionId()
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to get AI response.');
+    }
+
+    typingDiv.innerHTML = formatAiReply(data.reply);
+  } catch (err) {
+    typingDiv.textContent = '⚠️ ' + (err.message || 'AI assistant is unavailable.');
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+function formatAiReply(text) {
+  // 1. Escape HTML so user/AI text can never inject scripts (XSS safe)
+  const safe = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // 2. Convert **bold** and line breaks
+  return safe
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
 }
