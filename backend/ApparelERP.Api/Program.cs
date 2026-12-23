@@ -51,6 +51,7 @@ catch (Exception ex)
 builder.Services.AddDbContext<ApparelDbContext>(options =>
     options.UseNpgsql(connectionString));
 
+builder.Services.AddHttpClient("AiService");
 // Register Custom Services for DI
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 builder.Services.AddScoped<ICostingService, CostingService>();

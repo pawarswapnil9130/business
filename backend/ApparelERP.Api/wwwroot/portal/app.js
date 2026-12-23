@@ -1479,3 +1479,75 @@ async function handleAiChatSubmit(event) {
   // Temporary local UI preview reply until we connect .NET + Python Groq backend
   appendAiMessage('UI is ready! Next step: connect this to our .NET + Python Groq backend.', 'bot');
 }
+
+function getAiSessionId() {
+  let sid = sessionStorage.getItem('casa_ai_session_id');
+  if (!sid) {
+    sid = 'sess_' + Math.random().toString(36).slice(2, 10);
+    sessionStorage.setItem('casa_ai_session_id', sid);
+  }
+  return sid;
+}
+
+async function handleAiChatSubmit(event) {
+  if (event) event.preventDefault();
+  const input = document.getElementById('ai-chat-input');
+  const sendBtn = document.getElementById('ai-chat-send-btn');
+  const container = document.getElementById('ai-chat-messages');
+  if (!input || !container) return;
+
+  const message = input.value.trim();
+  if (!message) return;
+
+  appendAiMessage(message, 'user');
+  input.value = '';
+  if (sendBtn) sendBtn.disabled = true;
+
+  // Show temporary typing indicator
+  const typingDiv = document.createElement('div');
+  typingDiv.className = 'ai-msg ai-msg-bot';
+  typingDiv.textContent = 'Thinking...';
+  container.appendChild(typingDiv);
+  container.scrollTop = container.scrollHeight;
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (state.token) {
+      headers['Authorization'] = `Bearer ${state.token}`;
+    }
+
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        message,
+        session_id: getAiSessionId()
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to get AI response.');
+    }
+
+    typingDiv.innerHTML = formatAiReply(data.reply);
+  } catch (err) {
+    typingDiv.textContent = '⚠️ ' + (err.message || 'AI assistant is unavailable.');
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+function formatAiReply(text) {
+  // 1. Escape HTML so user/AI text can never inject scripts (XSS safe)
+  const safe = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // 2. Convert **bold** and line breaks
+  return safe
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+}

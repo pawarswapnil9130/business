@@ -29,3 +29,7 @@ appsettings.Development.json
 temp images/
 temp*/
 
+# Python
+**/.venv/
+**/__pycache__/
+
